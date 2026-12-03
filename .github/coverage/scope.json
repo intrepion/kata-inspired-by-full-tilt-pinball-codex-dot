@@ -1,0 +1,10 @@
+{
+  "scope": {
+    "src/input.ts": "module",
+    "src/main.ts": "module",
+    "src/physics.ts": "module",
+    "src/render.ts": "module",
+    "src/rules.ts": "module"
+  },
+  "emitFallback": false
+}
