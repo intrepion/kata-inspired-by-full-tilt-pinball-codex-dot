@@ -100,3 +100,49 @@ it("rematch clears old hit effects when the game clock restarts", () => {
   expect(s.pulses.size).toBe(0);
   expect(s.angles).toEqual([0.48, Math.PI - 0.48]);
 });
+
+it("rejects invalid frame times and bounds simulation catch-up", () => {
+  const s = new Simulation();
+  s.launch(0.5);
+  const initial = { ...s.ball };
+  for (const elapsed of [-1, NaN, Infinity]) s.advance(elapsed);
+  expect(s.ball).toEqual(initial);
+  expect(s.rules.time).toBe(0);
+
+  const capped = new Simulation();
+  capped.launch(0.5);
+  s.advance(3);
+  capped.advance(0.1);
+  expect(s.ball).toEqual(capped.ball);
+  expect(s.rules.time).toBe(capped.rules.time);
+});
+
+it("defaults a non-finite launch strength and refuses to relaunch a live ball", () => {
+  const s = new Simulation();
+  const minimum = new Simulation();
+  s.launch(NaN);
+  minimum.launch(0);
+  expect(s.ball).toEqual(minimum.ball);
+  s.advance(0.05);
+  const live = { ...s.ball };
+  s.launch(1);
+  expect(s.ball).toEqual(live);
+});
+
+it("nudges a live ball toward the table center but not after tilt", () => {
+  for (const x of [140, 380]) {
+    const s = new Simulation();
+    s.launch(0);
+    s.ball = { x, y: 550, vx: 0, vy: 0 };
+    s.nudge();
+    expect(s.ball.vx).toBe(x < 260 ? 110 : -110);
+    expect(s.ball.vy).toBe(-150);
+    s.rules.tick(0.4);
+    s.nudge();
+    s.rules.tick(0.4);
+    const beforeTilt = { ...s.ball };
+    s.nudge();
+    expect(s.rules.tilted).toBe(true);
+    expect(s.ball).toEqual(beforeTilt);
+  }
+});
