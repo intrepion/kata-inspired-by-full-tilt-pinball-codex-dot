@@ -29,7 +29,11 @@ test('the canvas announces lock progression and renders each multiball separatel
  a.ok(trace(sim).labels.includes('LOCK LIT'));
  shoot(); a.ok(trace(sim).labels.includes('1 LOCKED'));
  sim.launch(1);shoot();
+ for(let i=0;i<5;i++)sim.rules.hit('bumper',i);
+ sim.pulses.set('bumper0',sim.rules.time - .1);
  const r=trace(sim);
+ a.ok(r.arcs.some(v=>v[0]===190&&v[1]===270&&v[2]>38),'active bumper pulse expands its ring');
+ a.ok(!trace(sim,true).arcs.some(v=>v[0]===190&&v[1]===270&&v[2]>38));
  a.ok(r.labels.includes('MULTIBALL'));a.ok(r.labels.includes('JACKPOT 10,000'));
  a.equal(r.gradient.length,2);
  for(const ball of sim.balls) a.ok(r.arcs.some(v=>v[0]===ball.x&&v[1]===ball.y&&v[2]===9));

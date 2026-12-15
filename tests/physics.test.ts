@@ -146,3 +146,25 @@ it("nudges a live ball toward the table center but not after tilt", () => {
     expect(s.ball).toEqual(beforeTilt);
   }
 });
+
+it("a ball exactly at the bumper center receives a finite upward kick", () => {
+  const sim = new Simulation();
+  sim.launch(1);
+  const bumper = circles[0];
+  sim.ball = { x: bumper.x, y: bumper.y, vx: 0, vy: -460 / 480 };
+  sim.advance(1 / 120);
+  expect(sim.ball.y).toBeLessThan(bumper.y);
+  expect(sim.ball.vy).toBeLessThan(0);
+  expect(sim.rules.score).toBe(150);
+});
+
+it("held right flipper rises and settles after release", () => {
+  const sim = new Simulation();
+  const idle = sim.angles[1];
+  sim.right = true;
+  sim.advance(0.1);
+  expect(sim.angles[1]).toBeGreaterThan(idle);
+  sim.right = false;
+  sim.advance(0.1);
+  expect(sim.angles[1]).toBeCloseTo(idle, 8);
+});

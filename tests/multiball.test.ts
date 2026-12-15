@@ -124,3 +124,15 @@ it("ordinary launcher and flipper trajectories reach a lock, multiball and jackp
     jackpot: true,
   });
 }, 30000);
+
+it("approaching live balls rebound in opposite directions and separate", () => {
+  const sim = multiball();
+  const [left, right] = sim.balls;
+  Object.assign(left, { x: 243, y: 500, vx: 200, vy: 0 });
+  Object.assign(right, { x: 258, y: 500, vx: -200, vy: 0 });
+  sim.advance(1 / 120);
+  expect(left.vx).toBeLessThan(0);
+  expect(right.vx).toBeGreaterThan(0);
+  expect(right.x - left.x).toBeGreaterThan(17.99);
+  expect(sim.trail).toEqual(sim.trailFor(left));
+});

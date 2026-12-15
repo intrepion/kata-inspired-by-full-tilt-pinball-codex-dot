@@ -1,32 +1,11 @@
 import { test } from 'node:test';
 import a from 'node:assert/strict';
+import {setupDom} from './dom-fixture.mjs';
 
 test('keyboard and pointer flows update the pinball controls, overlay and HUD',async t=>{
- const gradient={addColorStop(){}};
- let draws=0;
- const c={createLinearGradient:()=>gradient,createRadialGradient:()=>gradient};
- for(const op of ['arc','beginPath','clearRect','closePath','fill','fillRect','fillText','lineTo','moveTo','restore','rotate','save','stroke','strokeRect','translate'])
-  c[op]=()=>{if(op==='clearRect')draws++;};
- class El {
-  listeners=new Map(); textContent=''; hidden=false; attrs=new Map(); style={}; states=new Set();
-  classList={remove:(k)=>this.states.delete(k),toggle:(k,on)=>on?this.states.add(k):this.states.delete(k)};
-  constructor(id){this.id=id;}
-  addEventListener(k,f){this.listeners.set(k,f);}
-  emit(k,v={}){this.listeners.get(k)?.(v);}
-  replaceChildren(...v){this.children=v;}
-  setAttribute(k,v){this.attrs.set(k,v);}
-  getContext(k){a.equal(k,'2d');return c;}
-  setPointerCapture(id){this.captured=id;}
- }
- class Button extends El{}
- const buttons=['left','right','launch','pause','restart','nudge','overlay-action','mute'];
- const ids='table storage-note records score ball multi objective lock-objective bonus message mission-help stage1 stage2 stage3 save charge overlay overlay-label overlay-title overlay-copy'.split(' ');
- const els=new Map([...buttons.map(k=>[k,new Button(k)]),...ids.map(k=>[k,new El(k)])]);
- const el=k=>{a.ok(els.has(k),k);return els.get(k);};
- const win=new El('win'),doc=new El('doc');doc.hidden=false;doc.getElementById=el;doc.createElement=k=>new El(k);
- const put=(k,v)=>{const old=Object.getOwnPropertyDescriptor(globalThis,k);Object.defineProperty(globalThis,k,{value:v,configurable:true,writable:true});t.after(()=>old?Object.defineProperty(globalThis,k,old):delete globalThis[k]);};
+ const {el,win,doc,put,Button,draws}=setupDom(t);
  let frame, now=performance.now()+1, simulation;
- const {Simulation}=await import('../../../src/physics.ts');
+ const {Simulation,dock}=await import('../../../src/physics.ts');
  const advance=Simulation.prototype.advance;
  t.mock.method(Simulation.prototype,'advance',function(dt){simulation=this;return advance.call(this,dt);});
  put('document',doc);put('window',win);put('HTMLButtonElement',Button);
@@ -37,7 +16,7 @@ test('keyboard and pointer flows update the pinball controls, overlay and HUD',a
  const tick=()=>{now+=100;frame(now);}; const text=k=>el(k).textContent;
  const key=(type,k,code,target=el('table'),repeat=false)=>{let prevented=false;win.emit(type,{key:k,code,target,repeat,preventDefault(){prevented=true;}});return prevented;};
  await import('../../../src/main.ts');
- tick();a.equal(text('save'),'READY TO SAIL');a.equal(el('records').children[0].textContent,'1,000');a.equal(draws,1);
+ tick();a.equal(text('save'),'READY TO SAIL');a.equal(el('records').children[0].textContent,'1,000');a.equal(draws(),1);
  el('launch').emit('pointerdown',{pointerId:7,preventDefault(){}});
  tick();a.notEqual(el('charge').style.width,'0%');
  el('launch').emit('lostpointercapture');
@@ -76,4 +55,45 @@ test('keyboard and pointer flows update the pinball controls, overlay and HUD',a
  win.emit('blur');a.equal(simulation.rules.paused,false);
  el('overlay-action').onclick();tick();
  a.equal(text('save'),'READY TO SAIL');a.equal(el('overlay').hidden,true);
+ const notes=[];
+ put('AudioContext',class{
+  currentTime=1;destination={};resume(){}
+  createOscillator(){return {frequency:{setValueAtTime:f=>notes.push(f),exponentialRampToValueAtTime(){}},connect:g=>g,start(){},stop(){}};}
+  createGain(){return {gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){}};}
+ });
+ el('mute').onclick();a.equal(el('mute').attrs.get('aria-label'),'Mute sound');
+ a.deepEqual(notes,[440]);
+ a.equal(key('keydown','p','KeyP',el('table'),true),true);tick();a.equal(el('overlay').hidden,true);
+ key('keydown','p','KeyP');tick();a.equal(el('overlay').hidden,false);
+ el('launch').emit('pointerdown',{pointerId:10,preventDefault(){}});
+ el('launch').emit('pointerup');tick();a.equal(text('save'),'READY TO SAIL');
+ el('overlay-action').onclick();tick();
+ key('keydown',' ','Space');key('keyup',' ','Space');tick();
+ a.ok(notes.includes(180));
+ key('keyup','ArrowUp','ArrowUp');
+ for(const [kind,freq] of [['bumper',330],['beacon',880],['buoy',550]]){
+  simulation.onHit(kind);a.equal(notes.at(-1),freq);
+ }
+ el('mute').onclick();a.equal(text('mute'),'Sound off');
+ simulation.rules.tick(6);
+ key('keydown','n','KeyN');tick();a.match(text('save'),/NUDGE 1\/3/);
+ simulation.rules.tick(.5);el('nudge').onclick();tick();a.match(text('save'),/NUDGE 2\/3/);
+ simulation.rules.tick(.5);key('keydown','ArrowUp','ArrowUp');tick();a.equal(text('save'),'TILT');
+ key('keydown','r','KeyR');tick();a.equal(text('save'),'READY TO SAIL');
+
+ simulation.launch(1);
+ for(let i=0;i<3;i++)simulation.rules.hit('buoy',i);
+ tick();a.match(text('mission-help'),/five times/);
+ for(let i=0;i<5;i++)simulation.rules.hit('bumper',i);
+ tick();a.match(text('mission-help'),/central lighthouse/);
+ const dockShot=()=>{simulation.ball={x:dock.x,y:dock.y+35,vx:0,vy:-300};simulation.advance(.08);};
+ dockShot();tick();a.match(text('lock-objective'),/DOCK LOCKED/);
+ simulation.launch(1);dockShot();tick();
+ a.match(text('ball'),/2 LIVE/);a.match(text('lock-objective'),/LIGHTHOUSE JACKPOT/);
+ simulation.rules.hit('beacon',0);tick();
+ a.match(text('lock-objective'),/1 JACKPOT/);a.match(text('stage3'),/Rescue · 1/);
+ put('localStorage',{setItem(k,v){a.equal(k,scoreKey);a.ok(JSON.parse(v)[0]>2300);}});
+ simulation.rules.phase='over';tick();
+ el('pause').onclick();
+ a.equal(simulation.rules.paused,false);
 });
